@@ -1,6 +1,7 @@
 import { TrendingUp, ShoppingBag, Clock, CheckCircle, ShoppingCart, Mail, BarChart3, Tag } from 'lucide-react'
 import { formatPrice } from '@/lib/utils'
 import { createServerClient } from '@/lib/supabase-server'
+import { getDb } from '@/lib/db'
 import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
@@ -22,7 +23,74 @@ const EMPTY_STATS = {
   supabase_down: false,
 }
 
+async function getStatsFromDb() {
+  const sql = getDb()
+  if (!sql) return null
+  const now = new Date()
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+  const dayAgo  = new Date(Date.now() - 24 * 60 * 60 * 1000)
+
+  const [
+    [{ total_orders }],
+    [{ pending_orders }],
+    [{ in_production }],
+    revenueRows,
+    recentOrders,
+    [{ abandoned_week }],
+    [{ abandoned_day }],
+    [{ recovery_sent }],
+    couponRows,
+    recentAbandoned,
+    statusRows,
+  ] = await Promise.all([
+    sql`SELECT COUNT(*)::int AS total_orders FROM orders`,
+    sql`SELECT COUNT(*)::int AS pending_orders FROM orders WHERE status = 'pendiente_pago'`,
+    sql`SELECT COUNT(*)::int AS in_production FROM orders WHERE status = 'en_produccion'`,
+    sql`SELECT total FROM orders WHERE created_at >= ${monthStart} AND status != 'cancelado'`,
+    sql`SELECT id, order_number, buyer, total, status, items, created_at FROM orders ORDER BY created_at DESC LIMIT 5`,
+    sql`SELECT COUNT(*)::int AS abandoned_week FROM abandoned_carts WHERE created_at >= ${weekAgo}`,
+    sql`SELECT COUNT(*)::int AS abandoned_day FROM abandoned_carts WHERE created_at >= ${dayAgo}`,
+    sql`SELECT COUNT(*)::int AS recovery_sent FROM abandoned_carts WHERE recovery_sent = true AND created_at >= ${weekAgo}`,
+    sql`SELECT coupon_code, coupon_discount FROM orders WHERE coupon_code IS NOT NULL AND created_at >= ${monthStart}`,
+    sql`SELECT email, buyer_name, total, recovery_sent, created_at FROM abandoned_carts ORDER BY created_at DESC LIMIT 6`,
+    sql`SELECT status FROM orders WHERE status != 'cancelado'`,
+  ])
+
+  const monthly_revenue = revenueRows.reduce((sum: number, o: { total: number }) => sum + (o.total || 0), 0)
+  const avg_ticket = revenueRows.length > 0 ? monthly_revenue / revenueRows.length : 0
+  const coupon_uses = couponRows.length
+  const coupon_savings = couponRows.reduce((sum: number, o: { coupon_discount: number }) => sum + (o.coupon_discount || 0), 0)
+  const completed = statusRows.filter((o: { status: string }) =>
+    ['pago_confirmado', 'en_produccion', 'enviado', 'entregado'].includes(o.status)
+  ).length
+  const abandoned_no_recovery = abandoned_week - recovery_sent
+  const conversion_rate = completed + abandoned_week > 0
+    ? Math.round((completed / (completed + abandoned_week)) * 100)
+    : null
+
+  return {
+    total_orders, pending_orders, in_production,
+    monthly_revenue, avg_ticket,
+    abandoned_week, abandoned_day, recovery_sent,
+    abandoned_no_recovery, coupon_uses, coupon_savings,
+    conversion_rate,
+    recentOrders: recentOrders as unknown[],
+    recentAbandoned: recentAbandoned as unknown[],
+    supabase_down: false,
+  }
+}
+
 async function getStats() {
+  // Intentar primero con conexión directa (bypasa la REST API suspendida)
+  try {
+    const direct = await getStatsFromDb()
+    if (direct) return direct
+  } catch {
+    // conexión directa falló, intentar con Supabase REST
+  }
+
+  // Fallback: Supabase REST API
   try {
     const supabase = createServerClient()
     const now = new Date()
@@ -30,19 +98,9 @@ async function getStats() {
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
     const dayAgo  = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
 
-    const [
-      ordersTotal,
-      ordersPending,
-      ordersProduction,
-      revenueResult,
-      recentOrdersResult,
-      abandonedWeekResult,
-      abandonedDayResult,
-      recoverySentResult,
-      couponResult,
-      recentAbandonedResult,
-      statusResult,
-    ] = await Promise.all([
+    const [ordersTotal, ordersPending, ordersProduction, revenueResult, recentOrdersResult,
+      abandonedWeekResult, abandonedDayResult, recoverySentResult, couponResult,
+      recentAbandonedResult, statusResult] = await Promise.all([
       supabase.from('orders').select('*', { count: 'exact', head: true }),
       supabase.from('orders').select('*', { count: 'exact', head: true }).eq('status', 'pendiente_pago'),
       supabase.from('orders').select('*', { count: 'exact', head: true }).eq('status', 'en_produccion'),
@@ -56,52 +114,34 @@ async function getStats() {
       supabase.from('orders').select('status').not('status', 'eq', 'cancelado'),
     ])
 
-    // Si la primera query falla con error, Supabase está caído
-    if (ordersTotal.error) {
-      return { ...EMPTY_STATS, supabase_down: true }
-    }
+    if (ordersTotal.error) return { ...EMPTY_STATS, supabase_down: true }
 
-    const { count: total_orders } = ordersTotal
-    const { count: pending_orders } = ordersPending
-    const { count: in_production } = ordersProduction
-    const { data: revenueData } = revenueResult
-    const { data: recentOrders } = recentOrdersResult
-    const { count: abandoned_week } = abandonedWeekResult
-    const { count: abandoned_day } = abandonedDayResult
-    const { count: recovery_sent } = recoverySentResult
-    const { data: couponData } = couponResult
-    const { data: recentAbandoned } = recentAbandonedResult
-    const { data: statusBreakdown } = statusResult
-
+    const revenueData = revenueResult.data
+    const couponData = couponResult.data
+    const statusBreakdown = statusResult.data
     const monthly_revenue = revenueData?.reduce((sum, o) => sum + (o.total || 0), 0) ?? 0
     const avg_ticket = (revenueData?.length ?? 0) > 0 ? monthly_revenue / (revenueData?.length ?? 1) : 0
-
     const coupon_uses = couponData?.length ?? 0
     const coupon_savings = couponData?.reduce((sum, o) => sum + (o.coupon_discount || 0), 0) ?? 0
-
     const completed = (statusBreakdown ?? []).filter(o =>
-      ['pago_confirmado', 'en_produccion', 'enviado', 'entregado'].includes(o.status)
-    ).length
-    const abandoned_no_recovery = (abandoned_week ?? 0) - (recovery_sent ?? 0)
-    const conversion_rate = completed + (abandoned_week ?? 0) > 0
-      ? Math.round((completed / (completed + (abandoned_week ?? 0))) * 100)
-      : null
+      ['pago_confirmado', 'en_produccion', 'enviado', 'entregado'].includes(o.status)).length
+    const aw = ordersTotal.count ?? 0
+    const abandoned_week = abandonedWeekResult.count ?? 0
+    const recovery_sent = recoverySentResult.count ?? 0
+    const abandoned_no_recovery = abandoned_week - recovery_sent
+    const conversion_rate = completed + abandoned_week > 0
+      ? Math.round((completed / (completed + abandoned_week)) * 100) : null
 
     return {
-      total_orders: total_orders ?? 0,
-      pending_orders: pending_orders ?? 0,
-      in_production: in_production ?? 0,
-      monthly_revenue,
-      avg_ticket,
-      abandoned_week: abandoned_week ?? 0,
-      abandoned_day: abandoned_day ?? 0,
-      recovery_sent: recovery_sent ?? 0,
-      abandoned_no_recovery,
-      coupon_uses,
-      coupon_savings,
+      total_orders: ordersTotal.count ?? 0,
+      pending_orders: ordersPending.count ?? 0,
+      in_production: ordersProduction.count ?? 0,
+      monthly_revenue, avg_ticket,
+      abandoned_week, abandoned_day: abandonedDayResult.count ?? 0,
+      recovery_sent, abandoned_no_recovery, coupon_uses, coupon_savings,
       conversion_rate,
-      recentOrders: recentOrders ?? [],
-      recentAbandoned: recentAbandoned ?? [],
+      recentOrders: recentOrdersResult.data ?? [],
+      recentAbandoned: recentAbandonedResult.data ?? [],
       supabase_down: false,
     }
   } catch {

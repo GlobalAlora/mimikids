@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@/lib/supabase-server'
+import { getDb } from '@/lib/db'
 
 export async function POST(req: NextRequest) {
   try {
@@ -35,34 +36,60 @@ export async function POST(req: NextRequest) {
 
     let orderId: string
 
+    // Intentar primero con conexión directa (bypasa la REST API suspendida)
+    let saved = false
     try {
-      const supabase = createServerClient()
-      const { data, error } = await supabase
-        .from('orders')
-        .insert({
-          order_number,
-          status: 'pendiente_pago',
-          payment_method,
-          payment_status: 'pendiente',
-          items: orderItems,
-          shipping_method,
-          shipping_address,
-          buyer,
-          subtotal,
-          shipping_cost,
-          total,
-          discount_amount: discount_amount || null,
-          discount_label: discount_label || null,
-          coupon_code: coupon_code || null,
-          coupon_discount: coupon_discount || null,
-        })
-        .select('id')
-        .single()
-
-      if (error) throw error
-      orderId = data.id
+      const sql = getDb()
+      if (sql) {
+        const [row] = await sql`
+          INSERT INTO orders
+            (order_number, status, payment_method, payment_status, items,
+             shipping_method, shipping_address, buyer, subtotal, shipping_cost, total,
+             discount_amount, discount_label, coupon_code, coupon_discount)
+          VALUES
+            (${order_number}, 'pendiente_pago', ${payment_method}, 'pendiente', ${JSON.stringify(orderItems)},
+             ${JSON.stringify(shipping_method)}, ${JSON.stringify(shipping_address)}, ${JSON.stringify(buyer)},
+             ${subtotal}, ${shipping_cost}, ${total},
+             ${discount_amount || null}, ${discount_label || null}, ${coupon_code || null}, ${coupon_discount || null})
+          RETURNING id
+        `
+        orderId = row.id
+        saved = true
+      }
     } catch {
-      orderId = `mock-${Date.now()}`
+      // conexión directa falló
+    }
+
+    if (!saved) {
+      try {
+        const supabase = createServerClient()
+        const { data, error } = await supabase
+          .from('orders')
+          .insert({
+            order_number,
+            status: 'pendiente_pago',
+            payment_method,
+            payment_status: 'pendiente',
+            items: orderItems,
+            shipping_method,
+            shipping_address,
+            buyer,
+            subtotal,
+            shipping_cost,
+            total,
+            discount_amount: discount_amount || null,
+            discount_label: discount_label || null,
+            coupon_code: coupon_code || null,
+            coupon_discount: coupon_discount || null,
+          })
+          .select('id')
+          .single()
+
+        if (error) throw error
+        orderId = data.id
+      } catch {
+        orderId = `mock-${Date.now()}`
+      }
     }
 
     // Marcar carrito abandonado como recuperado en cuanto se crea el pedido
