@@ -14,6 +14,14 @@ const STATUS_LABELS: Record<string, { label: string; className: string }> = {
   cancelado:       { label: 'Cancelado',        className: 'bg-red-100 text-red-700' },
 }
 
+const EMPTY_STATS = {
+  total_orders: 0, pending_orders: 0, in_production: 0,
+  monthly_revenue: 0, avg_ticket: 0, abandoned_week: 0, abandoned_day: 0,
+  recovery_sent: 0, abandoned_no_recovery: 0, coupon_uses: 0, coupon_savings: 0,
+  conversion_rate: null as number | null, recentOrders: [] as unknown[], recentAbandoned: [] as unknown[],
+  supabase_down: false,
+}
+
 async function getStats() {
   try {
     const supabase = createServerClient()
@@ -23,17 +31,17 @@ async function getStats() {
     const dayAgo  = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
 
     const [
-      { count: total_orders },
-      { count: pending_orders },
-      { count: in_production },
-      { data: revenueData },
-      { data: recentOrders },
-      { count: abandoned_week },
-      { count: abandoned_day },
-      { count: recovery_sent },
-      { data: couponData },
-      { data: recentAbandoned },
-      { data: statusBreakdown },
+      ordersTotal,
+      ordersPending,
+      ordersProduction,
+      revenueResult,
+      recentOrdersResult,
+      abandonedWeekResult,
+      abandonedDayResult,
+      recoverySentResult,
+      couponResult,
+      recentAbandonedResult,
+      statusResult,
     ] = await Promise.all([
       supabase.from('orders').select('*', { count: 'exact', head: true }),
       supabase.from('orders').select('*', { count: 'exact', head: true }).eq('status', 'pendiente_pago'),
@@ -47,6 +55,23 @@ async function getStats() {
       supabase.from('abandoned_carts').select('email, buyer_name, total, recovery_sent, created_at').order('created_at', { ascending: false }).limit(6),
       supabase.from('orders').select('status').not('status', 'eq', 'cancelado'),
     ])
+
+    // Si la primera query falla con error, Supabase está caído
+    if (ordersTotal.error) {
+      return { ...EMPTY_STATS, supabase_down: true }
+    }
+
+    const { count: total_orders } = ordersTotal
+    const { count: pending_orders } = ordersPending
+    const { count: in_production } = ordersProduction
+    const { data: revenueData } = revenueResult
+    const { data: recentOrders } = recentOrdersResult
+    const { count: abandoned_week } = abandonedWeekResult
+    const { count: abandoned_day } = abandonedDayResult
+    const { count: recovery_sent } = recoverySentResult
+    const { data: couponData } = couponResult
+    const { data: recentAbandoned } = recentAbandonedResult
+    const { data: statusBreakdown } = statusResult
 
     const monthly_revenue = revenueData?.reduce((sum, o) => sum + (o.total || 0), 0) ?? 0
     const avg_ticket = (revenueData?.length ?? 0) > 0 ? monthly_revenue / (revenueData?.length ?? 1) : 0
@@ -77,14 +102,10 @@ async function getStats() {
       conversion_rate,
       recentOrders: recentOrders ?? [],
       recentAbandoned: recentAbandoned ?? [],
+      supabase_down: false,
     }
   } catch {
-    return {
-      total_orders: 0, pending_orders: 0, in_production: 0,
-      monthly_revenue: 0, avg_ticket: 0, abandoned_week: 0, abandoned_day: 0,
-      recovery_sent: 0, abandoned_no_recovery: 0, coupon_uses: 0, coupon_savings: 0,
-      conversion_rate: null, recentOrders: [], recentAbandoned: [],
-    }
+    return { ...EMPTY_STATS, supabase_down: true }
   }
 }
 
@@ -99,6 +120,20 @@ export default async function AdminDashboard() {
   return (
     <div className="p-6 md:p-8 space-y-8">
       <h1 className="font-playfair text-2xl font-bold text-[#6b3d50]">Dashboard</h1>
+
+      {s.supabase_down && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 flex gap-3 items-start">
+          <span className="text-amber-500 text-lg leading-none mt-0.5">⚠️</span>
+          <div>
+            <p className="font-semibold text-amber-800 text-sm">Base de datos temporalmente suspendida</p>
+            <p className="text-amber-700 text-xs mt-1">
+              Supabase superó el límite gratuito de egress (6.18 GB / 5 GB). Los datos se restauran
+              automáticamente el <strong>13 de diciembre</strong>. Los pedidos y estadísticas no están disponibles hasta entonces.
+              El sitio público sigue funcionando con datos estáticos.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* KPIs principales */}
       <section>
