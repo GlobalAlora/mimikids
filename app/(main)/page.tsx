@@ -27,7 +27,7 @@ export function generateMetadata(): Metadata {
     return {
       ...canonical,
       title: { absolute: 'Regalo Día del Niño para Bebés — Portachupetes Personalizados | Mimikids' },
-      description: 'El mejor regalo para el Día del Niño: portachupetes artesanales personalizados con el nombre de tu bebé. 20% OFF · Pedí antes del 10/8 y recibís a tiempo · Envíos a toda Argentina.',
+      description: 'El mejor regalo para el Día del Niño: portachupetes artesanales personalizados con el nombre de tu bebé. Pedí antes del 10/8 y recibís a tiempo · Envíos a toda Argentina.',
       keywords: [
         'regalo día del niño bebé',
         'portachupete personalizado día del niño',
@@ -38,7 +38,7 @@ export function generateMetadata(): Metadata {
       ],
       openGraph: {
         title: 'Regalo Día del Niño — Portachupetes Personalizados con el nombre de tu bebé | Mimikids',
-        description: 'Portachupetes artesanales personalizados con 20% OFF para el Día del Niño. Pedí antes del 10/8 y recibís a tiempo. Envíos a toda Argentina.',
+        description: 'Portachupetes artesanales personalizados para el Día del Niño. Pedí antes del 10/8 y recibís a tiempo. Envíos a toda Argentina.',
         type: 'website',
       },
     }
@@ -48,7 +48,7 @@ export function generateMetadata(): Metadata {
     return {
       ...canonical,
       title: { absolute: 'Regalo de Navidad para Bebés — Portachupetes Personalizados | Mimikids' },
-      description: 'El regalo de Navidad más especial para bebés: portachupetes artesanales personalizados con el nombre de tu bebé. 20% OFF · Pedí antes del 20/12 y llegás a tiempo · Envíos a toda Argentina.',
+      description: 'El regalo de Navidad más especial para bebés: portachupetes artesanales personalizados con el nombre de tu bebé. Pedí antes del 20/12 y llegás a tiempo · Envíos a toda Argentina.',
       keywords: [
         'regalo navidad bebé',
         'portachupete personalizado navidad',
@@ -61,7 +61,7 @@ export function generateMetadata(): Metadata {
       ],
       openGraph: {
         title: 'Regalo de Navidad — Portachupetes Personalizados con el nombre de tu bebé | Mimikids',
-        description: 'Portachupetes artesanales personalizados con 20% OFF para Navidad. Pedí antes del 20/12 y llegás a tiempo. Envíos a toda Argentina.',
+        description: 'Portachupetes artesanales personalizados para Navidad. Pedí antes del 20/12 y llegás a tiempo. Envíos a toda Argentina.',
         type: 'website',
       },
     }

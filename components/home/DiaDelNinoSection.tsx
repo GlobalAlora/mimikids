@@ -65,7 +65,7 @@ export default function DiaDelNinoSection() {
             href="/shop"
             className="inline-flex items-center gap-2 bg-[#C4687D] hover:bg-[#b05870] text-white font-semibold px-7 py-3.5 rounded-full transition-colors text-sm md:text-base"
           >
-            Ver portachupetes con 20% OFF
+            Ver portachupetes
             <ArrowRight size={15} />
           </Link>
           <p className="text-xs text-[#A58494]">
