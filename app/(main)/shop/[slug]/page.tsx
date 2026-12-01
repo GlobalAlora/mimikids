@@ -257,7 +257,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
               <div className="bg-gradient-to-r from-[#FFF0F3] to-[#FFF8F5] rounded-2xl border border-[#EDCCD5]/60">
                 <div className="px-4 py-3 flex items-center gap-2 border-b border-[#EDCCD5]/40">
                   <Gift size={15} className="text-[#C4687D] flex-shrink-0" />
-                  <p className="text-sm font-semibold text-[#2B1A20]">¡Armá el combo y ahorrá <span className="text-[#C4687D]">25%</span>!</p>
+                  <p className="text-sm font-semibold text-[#2B1A20]">¡Armá el combo!</p>
                   <p className="text-xs text-[#A58494] ml-auto hidden sm:block">Agregá una funda o un llavero</p>
                 </div>
                 <div className="p-3 flex gap-2 overflow-x-auto">
@@ -285,7 +285,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
               <div className="bg-gradient-to-r from-[#FFF0F3] to-[#FFF8F5] rounded-2xl border border-[#EDCCD5]/60">
                 <div className="px-4 py-3 flex items-center gap-2 border-b border-[#EDCCD5]/40">
                   <Gift size={15} className="text-[#C4687D] flex-shrink-0" />
-                  <p className="text-sm font-semibold text-[#2B1A20]">¡Combinalo con un portachupete y ahorrá <span className="text-[#C4687D]">25%</span>!</p>
+                  <p className="text-sm font-semibold text-[#2B1A20]">¡Combinalo con un portachupete!</p>
                 </div>
                 <div className="p-3 flex gap-2 overflow-x-auto">
                   {portaUpsellItems.map((item) => (
